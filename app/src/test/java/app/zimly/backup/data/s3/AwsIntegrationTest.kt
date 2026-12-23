@@ -1,5 +1,8 @@
 package app.zimly.backup.data.s3
 
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import android.util.Log
 import app.zimly.backup.data.media.LocalContentResolver
 import app.zimly.backup.data.media.ContentObject
@@ -19,13 +22,14 @@ import org.junit.Test
 import java.time.Instant
 import kotlin.time.TimeSource
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [28])
 class AwsIntegrationTest {
 
     private lateinit var s3Repository: AwsS3Repository
 
     @Before
     fun setUp() {
-        AndroidBuildStub.install()
         mockkStatic(Log::class)
         every { Log.v(any(), any()) } returns 0
         every { Log.d(any(), any()) } returns 0

@@ -1,5 +1,8 @@
 package app.zimly.backup.data.s3
 
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import android.util.Log
 import io.mockk.every
 import io.mockk.mockkStatic
@@ -14,6 +17,8 @@ import org.junit.Rule
 import org.junit.Test
 import org.testcontainers.containers.MinIOContainer
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [28])
 class MinioIntegrationTest {
 
     private val minioUser = "test"
@@ -31,8 +36,6 @@ class MinioIntegrationTest {
 
     @Before
     fun setUp() {
-        AndroidBuildStub.install()
-
         mockkStatic(Log::class)
         every { Log.v(any(), any()) } returns 0
         every { Log.d(any(), any()) } returns 0
