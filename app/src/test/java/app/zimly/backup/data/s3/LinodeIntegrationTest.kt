@@ -15,10 +15,25 @@ import org.junit.After
 import org.junit.ClassRule
 import org.junit.Test
 import org.junit.rules.ExternalResource
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import java.time.Instant
 import kotlin.time.TimeSource
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [28])
 class LinodeIntegrationTest {
+
+    // Created within the test (Robolectric sandbox), not in the class rule
+    private val repository by lazy {
+        AwsS3Repository(
+            bucket.s3Endpoint,
+            accessKey.accessKey,
+            accessKey.secretKey,
+            bucket.label,
+        )
+    }
 
     @Test
     fun putLinode() = runTest {
@@ -85,27 +100,18 @@ class LinodeIntegrationTest {
         private lateinit var api: LinodeApi
         private lateinit var bucket: LinodeApi.BucketResponse
         private lateinit var accessKey: LinodeApi.KeyResponse
-        private lateinit var repository: AwsS3Repository
 
         @JvmField
         @ClassRule
         val linodeResource = object : ExternalResource() {
 
             override fun before() {
-                AndroidBuildStub.install()
                 val token = System.getenv("LINODE_API_TOKEN")
                     ?: error("Missing LINODE_API_TOKEN")
 
                 api = LinodeApi(token)
                 bucket = api.createBucket("zimly-test")
                 accessKey = api.createKey("zimly-test", bucket.label)
-
-                repository = AwsS3Repository(
-                    bucket.s3Endpoint,
-                    accessKey.accessKey,
-                    accessKey.secretKey,
-                    bucket.label,
-                )
             }
 
             override fun after() {

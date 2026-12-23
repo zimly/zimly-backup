@@ -1,10 +1,12 @@
 package app.zimly.backup.sync
 
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import android.net.Uri
 import android.util.Log
 import app.zimly.backup.data.media.ContentObject
 import app.zimly.backup.data.media.LocalContentResolver
-import app.zimly.backup.data.s3.AndroidBuildStub
 import app.zimly.backup.data.s3.AwsS3Repository
 import app.zimly.backup.data.s3.S3Object
 import io.mockk.every
@@ -26,6 +28,8 @@ import java.time.ZoneId
 import java.time.ZonedDateTime
 import kotlin.test.assertEquals
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [28])
 class UploadSyncServiceTest {
     private val minioUser = "test"
     private val minioPwd = "testtest"
@@ -42,8 +46,6 @@ class UploadSyncServiceTest {
 
     @Before
     fun setUp() {
-        AndroidBuildStub.install()
-
         mockkStatic(Log::class)
         every { Log.v(any(), any()) } returns 0
         every { Log.d(any(), any()) } returns 0
