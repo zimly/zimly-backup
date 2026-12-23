@@ -67,7 +67,7 @@ class AwsIntegrationTest {
         val bytesPerSec = size * 1000 / duration
 
         // THEN
-        val name = s3Repository.get("testObj").`object`()
+        val name = s3Repository.stat("testObj").name
         val filtered = res.filter { it.bytesPerSec != null }
         val avgSpeed = filtered.sumOf { it.bytesPerSec!! } / filtered.size
 

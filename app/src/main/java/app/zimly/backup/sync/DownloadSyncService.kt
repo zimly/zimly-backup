@@ -5,7 +5,7 @@ import app.zimly.backup.data.media.ContentObject
 import app.zimly.backup.data.media.WriteableContentResolver
 import app.zimly.backup.data.s3.S3Object
 import app.zimly.backup.data.s3.S3Repository
-import io.minio.errors.ErrorResponseException
+import app.zimly.backup.data.s3.S3RepositoryException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.Flow
@@ -64,11 +64,8 @@ class DownloadSyncService(
             return DownloadDiff(downloads.size, size, remotes, objects, downloads)
         } catch (e: Exception) {
             var message = e.message
-            if (e is ErrorResponseException) {
-                val status = e.response().code
-                val mes = e.response().message
-                val errorCode = e.errorResponse().code()
-                message = "status: $status, message: $mes, errorCode: $errorCode"
+            if (e is S3RepositoryException) {
+                message = e.describe()
             }
             Log.e(TAG, "Failed to create remote diff: $message", e)
             throw Exception("Failed to create remote diff: $message", e)
@@ -88,15 +85,15 @@ class DownloadSyncService(
             .map { s3Obj -> s3Repository.stat(s3Obj.name) }
             .map { s3StatObj ->
                 s3StatObj to localContentResolver.createOutputStream(
-                    s3StatObj.`object`(),
-                    s3StatObj.contentType()
+                    s3StatObj.name,
+                    s3StatObj.contentType ?: "application/octet-stream"
                 )
             }
             .onEach { transferredFiles++ } // TODO too early, should happen after the upload
             .flatMapConcat { (s3Obj, outputStream) ->
                 s3Repository.get(
-                    s3Obj.`object`(),
-                    s3Obj.size(),
+                    s3Obj.name,
+                    s3Obj.size,
                     outputStream
                 )
             }

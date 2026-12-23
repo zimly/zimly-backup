@@ -59,7 +59,7 @@ class MinioIntegrationTest {
 
         assertThat(lastProgress.percentage, `is`(1f))
 
-        val name = minioRepository.get("testObj").`object`()
+        val name = minioRepository.stat("testObj").name
         assertThat(name, `is`("testObj"))
     }
 }

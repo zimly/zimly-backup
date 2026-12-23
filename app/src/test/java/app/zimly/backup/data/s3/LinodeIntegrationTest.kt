@@ -43,7 +43,7 @@ class LinodeIntegrationTest {
         val bytesPerSec = size * 1000 / duration
 
         // THEN
-        val name = repository.get("testObj").`object`()
+        val name = repository.stat("testObj").name
         val filtered = res.filter { it.bytesPerSec != null }
         val avgSpeed = filtered.sumOf { it.bytesPerSec!! } / filtered.size
 

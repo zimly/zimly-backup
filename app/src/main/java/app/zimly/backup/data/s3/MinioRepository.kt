@@ -11,7 +11,7 @@ import io.minio.PutObjectArgs
 import io.minio.RemoveObjectArgs
 import io.minio.RemoveObjectsArgs
 import io.minio.StatObjectArgs
-import io.minio.StatObjectResponse
+import io.minio.errors.ErrorResponseException
 import io.minio.messages.DeleteObject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
@@ -22,30 +22,32 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
-import okio.Buffer
-import okio.ForwardingSource
-import okio.Source
 import okio.buffer
 import okio.sink
 import okio.source
 import java.io.InputStream
 import java.io.OutputStream
-import java.time.ZonedDateTime
+import java.util.concurrent.CompletionException
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlin.coroutines.suspendCoroutine
 
 
-data class S3Object(
-    /**
-     * S3 object name is the path.
-     */
-    var name: String,
-    var size: Long,
-    var checksum: String,
-    var modified: ZonedDateTime,
-)
+/**
+ * Maps Minio specific exceptions to the SDK agnostic [S3RepositoryException].
+ */
+private fun Throwable.toRepositoryException(): Throwable {
+    val cause = if (this is CompletionException && this.cause != null) this.cause!! else this
+    return if (cause is ErrorResponseException) {
+        S3RepositoryException(
+            cause.response().code,
+            cause.errorResponse().code(),
+            cause.response().message,
+            cause
+        )
+    } else cause
+}
 
 class MinioRepository(
     private val url: String,
@@ -124,22 +126,26 @@ class MinioRepository(
                 if (exception == null) {
                     continuation.resume(result)
                 } else {
-                    continuation.resumeWithException(exception)
+                    continuation.resumeWithException(exception.toRepositoryException())
                 }
             }
         }
     }
 
     override fun listObjects(): List<S3Object> {
-        return mc().listObjects(ListObjectsArgs.builder().bucket(bucket).recursive(true).build())
-            .map { it.get() }
-            .map {
-                val name = it.objectName()
-                val size = it.size()
-                val checksum = it.etag()
-                val modified = it.lastModified()
-                S3Object(name, size, checksum, modified)
-            }
+        try {
+            return mc().listObjects(ListObjectsArgs.builder().bucket(bucket).recursive(true).build())
+                .map { it.get() }
+                .map {
+                    val name = it.objectName()
+                    val size = it.size()
+                    val checksum = it.etag()
+                    val modified = it.lastModified()
+                    S3Object(name, size, checksum, modified)
+                }
+        } catch (e: Exception) {
+            throw e.toRepositoryException()
+        }
     }
 
     override suspend fun createBucket(bucket: String) {
@@ -149,37 +155,30 @@ class MinioRepository(
                     if (exception == null) {
                         continuation.resume(Unit)
                     } else {
-                        continuation.resumeWithException(exception)
+                        continuation.resumeWithException(exception.toRepositoryException())
                     }
                 }
         }
     }
 
-    override suspend fun stat(name: String): StatObjectResponse {
+    override suspend fun stat(name: String): S3ObjectMetadata {
         return suspendCancellableCoroutine { continuation ->
 
             val params = StatObjectArgs.builder().`object`(name).bucket(bucket).build()
 
             mc().statObject(params).whenComplete { result, exception ->
                 if (exception == null) {
-                    continuation.resume(result)
+                    continuation.resume(
+                        S3ObjectMetadata(
+                            name = result.`object`(),
+                            size = result.size(),
+                            contentType = result.contentType(),
+                            etag = result.etag(),
+                            modified = result.lastModified()
+                        )
+                    )
                 } else {
-                    continuation.resumeWithException(exception)
-                }
-            }
-        }
-    }
-
-    override suspend fun get(name: String): GetObjectResponse {
-        return suspendCancellableCoroutine { continuation ->
-
-            val params = GetObjectArgs.builder().bucket(bucket).`object`(name).build()
-
-            mc().getObject(params).whenComplete { result, exception ->
-                if (exception == null) {
-                    continuation.resume(result)
-                } else {
-                    continuation.resumeWithException(exception)
+                    continuation.resumeWithException(exception.toRepositoryException())
                 }
             }
         }
@@ -212,7 +211,7 @@ class MinioRepository(
 
                 future.whenComplete { result, exception ->
                     if (exception != null) {
-                        continuation.resumeWithException(exception)
+                        continuation.resumeWithException(exception.toRepositoryException())
                     } else {
                         continuation.resume(result)
                     }
@@ -259,7 +258,7 @@ class MinioRepository(
                 if (exception == null) {
                     continuation.resume(Unit)
                 } else {
-                    continuation.resumeWithException(exception)
+                    continuation.resumeWithException(exception.toRepositoryException())
                 }
             }
         }
@@ -306,41 +305,9 @@ class MinioRepository(
                     if (exception == null) {
                         continuation.resume(Unit)
                     } else {
-                        continuation.resumeWithException(exception)
+                        continuation.resumeWithException(exception.toRepositoryException())
                     }
                 }
         }
     }
-}
-
-interface S3Repository {
-    fun listObjects(): List<S3Object>
-    suspend fun put(
-        stream: InputStream,
-        name: String,
-        contentType: String,
-        size: Long
-    ): Flow<Progress>
-
-    suspend fun createBucket(bucket: String)
-    suspend fun bucketExists(): Boolean
-    suspend fun get(name: String): GetObjectResponse
-    suspend fun stat(name: String): StatObjectResponse
-    suspend fun get(name: String, size: Long, outputStream: OutputStream): Flow<Progress>
-    suspend fun remove(name: String)
-}
-
-/**
- * Wraps the [Source] in a [ForwardingSource] that emits the bytes read to the passed [ProgressTracker].
- */
-fun Source.counted(tracker: ProgressTracker): Source {
-    return object : ForwardingSource(this) {
-        override fun read(sink: Buffer, byteCount: Long): Long {
-            val bytesRead = super.read(sink, byteCount)
-            if (bytesRead > 0) {
-                tracker.stepBy(bytesRead)
-            }
-            return bytesRead
-        }
-    }.buffer()
 }
