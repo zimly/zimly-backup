@@ -57,7 +57,7 @@ class UploadSyncServiceTest {
     }
 
     @Test
-    fun localDiff() {
+    fun localDiff() = runTest {
         val uri = mockk<Uri>()
         every { localContentResolver.listObjects() } returns listOf(
             ContentObject(

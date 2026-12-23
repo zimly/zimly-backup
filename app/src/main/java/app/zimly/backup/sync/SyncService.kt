@@ -11,7 +11,7 @@ import app.zimly.backup.data.s3.MinioRepository
 import kotlinx.coroutines.flow.Flow
 
 interface SyncService {
-    fun calculateDiff(): Diff
+    suspend fun calculateDiff(): Diff
     fun synchronize(): Flow<SyncProgress>
 
     companion object {

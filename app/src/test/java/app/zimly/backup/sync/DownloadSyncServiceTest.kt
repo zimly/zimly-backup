@@ -7,6 +7,7 @@ import app.zimly.backup.data.media.WriteableContentResolver
 import app.zimly.backup.data.s3.MinioRepository
 import app.zimly.backup.data.s3.S3Object
 import io.mockk.every
+import io.mockk.coEvery
 import io.mockk.mockk
 import io.mockk.mockkStatic
 import kotlinx.coroutines.flow.last
@@ -114,7 +115,7 @@ class DownloadSyncServiceTest {
         // GIVEN
         minioRepository = mockk()
         every { localContentResolver.listObjects() } returns emptyList()
-        every { minioRepository.listObjects() } throws Exception("Boom")
+        coEvery { minioRepository.listObjects() } throws Exception("Boom")
 
         val ss = DownloadSyncService(minioRepository, localContentResolver)
 

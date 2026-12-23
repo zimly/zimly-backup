@@ -53,7 +53,7 @@ class DownloadSyncService(
         }
     }
 
-    override fun calculateDiff(): DownloadDiff {
+    override suspend fun calculateDiff(): DownloadDiff {
         try {
             val remotes = s3Repository.listObjects()
             val objects = localContentResolver.listObjects()

@@ -132,7 +132,7 @@ class MinioRepository(
         }
     }
 
-    override fun listObjects(): List<S3Object> {
+    override suspend fun listObjects(): List<S3Object> {
         try {
             return mc().listObjects(ListObjectsArgs.builder().bucket(bucket).recursive(true).build())
                 .map { it.get() }
@@ -264,7 +264,7 @@ class MinioRepository(
         }
     }
 
-    fun removeAll() {
+    suspend fun removeAll() {
 
         val delObjs = listObjects().map { DeleteObject(it.name) }
 

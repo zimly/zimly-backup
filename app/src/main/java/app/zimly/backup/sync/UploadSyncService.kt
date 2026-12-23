@@ -61,7 +61,7 @@ class UploadSyncService(
         }
     }
 
-    override fun calculateDiff(): UploadDiff {
+    override suspend fun calculateDiff(): UploadDiff {
         try {
             val remotes = s3Repository.listObjects()
             val objects = localContentResolver.listObjects()

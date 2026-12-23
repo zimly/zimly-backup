@@ -79,7 +79,7 @@ class AwsIntegrationTest {
     }
 
     @Test
-    fun createDiff() {
+    fun createDiff() = runBlocking {
         val localContentResolver = mockk<LocalContentResolver>()
 
         every { localContentResolver.listObjects() } returns listOf(ContentObject("Camera/test_image.png", "Camera/test_image.png", 123L, "image/png", mockk(), Instant.now().toEpochMilli()))
