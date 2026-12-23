@@ -85,13 +85,14 @@ class LinodeIntegrationTest {
         private lateinit var api: LinodeApi
         private lateinit var bucket: LinodeApi.BucketResponse
         private lateinit var accessKey: LinodeApi.KeyResponse
-        private lateinit var repository: MinioRepository
+        private lateinit var repository: AwsS3Repository
 
         @JvmField
         @ClassRule
         val linodeResource = object : ExternalResource() {
 
             override fun before() {
+                AndroidBuildStub.install()
                 val token = System.getenv("LINODE_API_TOKEN")
                     ?: error("Missing LINODE_API_TOKEN")
 
@@ -99,7 +100,7 @@ class LinodeIntegrationTest {
                 bucket = api.createBucket("zimly-test")
                 accessKey = api.createKey("zimly-test", bucket.label)
 
-                repository = MinioRepository(
+                repository = AwsS3Repository(
                     bucket.s3Endpoint,
                     accessKey.accessKey,
                     accessKey.secretKey,

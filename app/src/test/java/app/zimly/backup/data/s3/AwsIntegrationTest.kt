@@ -21,10 +21,11 @@ import kotlin.time.TimeSource
 
 class AwsIntegrationTest {
 
-    private lateinit var s3Repository: MinioRepository
+    private lateinit var s3Repository: AwsS3Repository
 
     @Before
     fun setUp() {
+        AndroidBuildStub.install()
         mockkStatic(Log::class)
         every { Log.v(any(), any()) } returns 0
         every { Log.d(any(), any()) } returns 0
@@ -41,7 +42,7 @@ class AwsIntegrationTest {
         requireNotNull(key) { "Test case needs valid AWS key for zimly-test bucket" }
         requireNotNull(secret) { "Test case needs valid AWS secret for zimly-test bucket" }
 
-        this.s3Repository = MinioRepository(url, key, secret, bucket, region, false)
+        this.s3Repository = AwsS3Repository(url, key, secret, bucket, region, false)
     }
 
     @Test

@@ -58,7 +58,10 @@ class AwsS3Repository(
         private const val BUFFER_SIZE = 64 * 1024
     }
 
-    private val client: S3Client by lazy { buildClient() }
+    private val uploadProgress = UploadProgressInterceptor()
+
+    private val clientDelegate = lazy { buildClient() }
+    private val client: S3Client by clientDelegate
 
     private fun buildClient(): S3Client {
         try {
@@ -70,6 +73,7 @@ class AwsS3Repository(
                         Credentials(key, secret)
                 }
                 forcePathStyle = !virtualHostedStyle
+                interceptors += uploadProgress
                 requestChecksumCalculation = RequestHttpChecksumConfig.WHEN_REQUIRED
                 responseChecksumValidation = ResponseHttpChecksumConfig.WHEN_REQUIRED
                 httpClient {
@@ -84,7 +88,7 @@ class AwsS3Repository(
     }
 
     override fun close() {
-        client.close()
+        if (clientDelegate.isInitialized()) client.close()
     }
 
     /**
@@ -241,17 +245,18 @@ class AwsS3Repository(
             progressTracker.observe().collect { send(it) }
         }
         try {
-            mapErrors {
-                client.putObject(PutObjectRequest {
-                    this.bucket = this@AwsS3Repository.bucket
-                    this.key = name
-                    this.contentType = contentType
-                    this.contentLength = size
-                    this.body = stream.asByteStream(size)
-                })
+            val request = PutObjectRequest {
+                this.bucket = this@AwsS3Repository.bucket
+                this.key = name
+                this.contentType = contentType
+                this.contentLength = size
+                this.body = stream.asByteStream(size)
             }
-            // Interim: report once the upload completed. Replaced by SDK interceptor tracking.
-            progressTracker.stepBy(size)
+            uploadProgress.track(request, progressTracker, size).use { handle ->
+                mapErrors { client.putObject(request) }
+                // Aligns the progress with the object size, regardless of encoding overhead
+                handle.complete()
+            }
         } finally {
             stream.close()
         }

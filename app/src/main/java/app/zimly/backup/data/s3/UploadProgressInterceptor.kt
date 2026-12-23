@@ -1,73 +1,144 @@
 package app.zimly.backup.data.s3
 
-import okhttp3.Interceptor
-import okhttp3.MediaType
-import okhttp3.Request
-import okhttp3.RequestBody
-import okhttp3.Response
-import okio.Buffer
-import okio.BufferedSink
-import okio.ForwardingSink
-import okio.Sink
-import okio.buffer
+import aws.smithy.kotlin.runtime.InternalApi
+import aws.smithy.kotlin.runtime.auth.awssigning.AwsSigningAttributes
+import aws.smithy.kotlin.runtime.auth.awssigning.HashSpecification
+import aws.smithy.kotlin.runtime.client.ProtocolRequestInterceptorContext
+import aws.smithy.kotlin.runtime.http.HttpBody
+import aws.smithy.kotlin.runtime.http.interceptors.HttpInterceptor
+import aws.smithy.kotlin.runtime.http.request.HttpRequest
+import aws.smithy.kotlin.runtime.http.request.toBuilder
+import aws.smithy.kotlin.runtime.io.SdkBuffer
+import aws.smithy.kotlin.runtime.io.SdkByteReadChannel
+import aws.smithy.kotlin.runtime.io.SdkSource
+import java.util.Collections
+import java.util.IdentityHashMap
+import java.util.concurrent.atomic.AtomicLong
 
 /**
- * Interceptor for okhttp client that wraps the RequestBody of PUT requests to emit the read/uploaded data to
- * the [ProgressTracker]. Only emits the [ProgressRequestBody.read] value upon successful response to
- * take the network transfer into account.
+ * SDK native upload progress tracking: A smithy [HttpInterceptor] that wraps the request body right
+ * before it's handed to the HTTP engine and reports the bytes read to a [ProgressTracker].
  *
- * Refs:
- * https://medium.com/@PaulinaSadowska/display-progress-of-multipart-request-with-retrofit-and-rxjava-23a4a779e6ba
- * https://getstream.io/blog/android-upload-progress/
- * https://github.com/square/okhttp/blob/master/samples/guide/src/main/java/okhttp3/recipes/Progress.java
+ * The interceptor is registered once on the shared S3 client. Individual uploads opt in by
+ * calling [track] with the very same request instance that is passed to the client. This keeps the
+ * client reusable, no per-upload client or configuration is needed.
+ *
+ * Caveats:
+ * * Request signing (e.g. aws-chunked) can add framing bytes to the body, hence the reported
+ *   bytes are clamped to the object size.
+ * * Retries re-send the body: Only bytes beyond the highest reported position are emitted.
  */
-internal class UploadProgressInterceptor(
-    private val progressTracker: ProgressTracker,
-) : Interceptor {
+@OptIn(InternalApi::class)
+internal class UploadProgressInterceptor : HttpInterceptor {
 
-    override fun intercept(chain: Interceptor.Chain): Response {
-        val req = wrapRequest(chain.request())
-        val res = chain.proceed(req)
+    private class Upload(val tracker: ProgressTracker, val size: Long) {
+        private var reported = 0L
 
-        // TODO could we wrap the response instead? Does it carry bytesRead somehow?
-        if (req.body is ProgressRequestBody && res.isSuccessful) {
-            progressTracker.stepBy((req.body as ProgressRequestBody).read)
+        /**
+         * Reports the position of the current attempt, only advancing, never exceeding [size].
+         */
+        @Synchronized
+        fun advanceTo(position: Long) {
+            val target = minOf(position, size)
+            if (target > reported) {
+                tracker.stepBy(target - reported)
+                reported = target
+            }
         }
 
-        return res
+        @Synchronized
+        fun complete() = advanceTo(size)
     }
 
-    private fun wrapRequest(request: Request): Request {
-        return if (request.body != null && request.method == "PUT")
-            request.newBuilder()
-                .put(ProgressRequestBody(request.body!!))
-                .build()
-        else request
+    private val uploads: MutableMap<Any, Upload> = Collections.synchronizedMap(IdentityHashMap())
+
+    /**
+     * Starts tracking the [request] (identity based). Close the returned handle once the call is done.
+     * Completes the progress when [Handle.complete] is called.
+     */
+    fun track(request: Any, tracker: ProgressTracker, size: Long): Handle {
+        val upload = Upload(tracker, size)
+        uploads[request] = upload
+        return Handle(request, upload)
+    }
+
+    inner class Handle internal constructor(private val request: Any, private val upload: Any) : AutoCloseable {
+        fun complete() = (upload as Upload).complete()
+        override fun close() {
+            uploads.remove(request)
+        }
+    }
+
+    /**
+     * Tracked uploads are sent with an unsigned payload: Otherwise the SDK hashes the payload for
+     * signing (e.g. over plain http) and has to rewind the stream afterwards, which is not possible
+     * for one-shot input streams. This also avoids aws-chunked framing in the counted bytes.
+     */
+    override suspend fun modifyBeforeSigning(
+        context: ProtocolRequestInterceptorContext<Any, HttpRequest>
+    ): HttpRequest {
+        if (uploads.containsKey(context.request)) {
+            context.executionContext[AwsSigningAttributes.HashSpecification] = HashSpecification.UnsignedPayload
+        }
+        return context.protocolRequest
+    }
+
+    override suspend fun modifyBeforeTransmit(
+        context: ProtocolRequestInterceptorContext<Any, HttpRequest>
+    ): HttpRequest {
+        val upload = uploads[context.request] ?: return context.protocolRequest
+        val request = context.protocolRequest.toBuilder()
+        // Every attempt starts from scratch
+        val attempt = AtomicLong(0)
+        val count: (Long) -> Unit = { read -> upload.advanceTo(attempt.addAndGet(read)) }
+        request.body = request.body.counted(count)
+        return request.build()
     }
 }
 
-internal class ProgressRequestBody(
-    private val delegate: RequestBody,
-) : RequestBody() {
+private fun HttpBody.counted(count: (Long) -> Unit): HttpBody {
+    val delegate = this
+    return when (delegate) {
+        is HttpBody.Empty -> delegate
+        is HttpBody.Bytes -> object : HttpBody.Bytes() {
+            override val contentLength = delegate.contentLength
+            override fun bytes(): ByteArray = delegate.bytes().also { count(it.size.toLong()) }
+        }
 
-    var read: Long = 0
-        private set
+        is HttpBody.SourceContent -> object : HttpBody.SourceContent() {
+            override val contentLength = delegate.contentLength
+            override val isOneShot = delegate.isOneShot
+            override val isDuplex = delegate.isDuplex
+            override fun readFrom(): SdkSource = CountingSource(delegate.readFrom(), count)
+        }
 
-    override fun contentType(): MediaType? = delegate.contentType()
-    override fun contentLength(): Long = delegate.contentLength()
-
-    override fun writeTo(sink: BufferedSink) {
-        val countingSink = CountingSink(sink).buffer()
-        delegate.writeTo(countingSink)
-        countingSink.flush()
-    }
-
-    private inner class CountingSink(delegate: Sink) : ForwardingSink(delegate) {
-
-        override fun write(source: Buffer, byteCount: Long) {
-            super.write(source, byteCount)
-            read += byteCount
+        is HttpBody.ChannelContent -> object : HttpBody.ChannelContent() {
+            override val contentLength = delegate.contentLength
+            override val isOneShot = delegate.isOneShot
+            override val isDuplex = delegate.isDuplex
+            override fun readFrom(): SdkByteReadChannel = CountingChannel(delegate.readFrom(), count)
         }
     }
+}
 
+private class CountingSource(
+    private val delegate: SdkSource,
+    private val count: (Long) -> Unit
+) : SdkSource by delegate {
+    override fun read(sink: SdkBuffer, limit: Long): Long {
+        val read = delegate.read(sink, limit)
+        if (read > 0) count(read)
+        return read
+    }
+}
+
+private class CountingChannel(
+    private val delegate: SdkByteReadChannel,
+    private val count: (Long) -> Unit
+) : SdkByteReadChannel by delegate {
+    override suspend fun read(sink: SdkBuffer, limit: Long): Long {
+        val read = delegate.read(sink, limit)
+        if (read > 0) count(read)
+        return read
+    }
 }

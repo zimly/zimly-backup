@@ -19,7 +19,7 @@ class MinioIntegrationTest {
     private val minioUser = "test"
     private val minioPwd = "testtest"
 
-    private lateinit var minioRepository: MinioRepository
+    private lateinit var minioRepository: AwsS3Repository
     private val containerName = "minio/minio:latest"
     private val minioPort = 9000
 
@@ -31,6 +31,7 @@ class MinioIntegrationTest {
 
     @Before
     fun setUp() {
+        AndroidBuildStub.install()
 
         mockkStatic(Log::class)
         every { Log.v(any(), any()) } returns 0
@@ -40,7 +41,7 @@ class MinioIntegrationTest {
         every { Log.isLoggable(any(), any()) } returns false
 
         val bucket = "test-bucket"
-        minioRepository = MinioRepository(minioContainer.s3URL, minioUser, minioPwd, bucket)
+        minioRepository = AwsS3Repository(minioContainer.s3URL, minioUser, minioPwd, bucket)
         runBlocking { minioRepository.createBucket(bucket) }
     }
 

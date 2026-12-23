@@ -4,7 +4,8 @@ import android.net.Uri
 import android.util.Log
 import app.zimly.backup.data.media.ContentObject
 import app.zimly.backup.data.media.WriteableContentResolver
-import app.zimly.backup.data.s3.MinioRepository
+import app.zimly.backup.data.s3.AndroidBuildStub
+import app.zimly.backup.data.s3.AwsS3Repository
 import app.zimly.backup.data.s3.S3Object
 import io.mockk.every
 import io.mockk.coEvery
@@ -33,7 +34,7 @@ class DownloadSyncServiceTest {
     private val minioPwd = "testtest"
 
     private lateinit var localContentResolver: WriteableContentResolver
-    private lateinit var minioRepository: MinioRepository
+    private lateinit var minioRepository: AwsS3Repository
 
     private val containerName = "minio/minio:latest"
 
@@ -44,6 +45,7 @@ class DownloadSyncServiceTest {
 
     @Before
     fun setUp() {
+        AndroidBuildStub.install()
 
         mockkStatic(Log::class)
         every { Log.v(any(), any()) } returns 0
@@ -56,7 +58,7 @@ class DownloadSyncServiceTest {
         this.localContentResolver = mockk()
 
         val bucket = "test-bucket"
-        minioRepository = MinioRepository(minioContainer.s3URL, minioUser, minioPwd, bucket)
+        minioRepository = AwsS3Repository(minioContainer.s3URL, minioUser, minioPwd, bucket)
 
         runBlocking { minioRepository.createBucket(bucket) }
     }
