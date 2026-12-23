@@ -16,27 +16,9 @@
 
 -keepattributes Signature, *Annotation*
 
-# Minio does a lot of XML magic
--keep class io.minio.** { *; }
-
-# SAX stuff
-# https://stackify.com/java-xml-jackson/
-# https://github.com/FasterXML/jackson-docs/wiki/JacksonOnAndroid
--keep class com.fasterxml.** { *; }
--keep class org.codehaus.** { *; }
--keep class com.ctc.wstx.sax.** { *; }
--dontwarn aQute.bnd.annotation.spi.ServiceProvider
--dontwarn java.beans.Transient
-
-# Simple XML
--dontwarn org.simpleframework.xml.stream.**
--keep public class org.simpleframework.** { *; }
--keep class org.simpleframework.xml.** { *; }
--keep class org.simpleframework.xml.core.** { *; }
--keep class org.simpleframework.xml.util.** { *; }
-
--keepclassmembers,allowobfuscation class * {
-  @org.simpleframework.xml.* <init>(...);
-  @org.simpleframework.xml.* <fields>;
-}
-
+# AWS SDK for Kotlin: optional integrations referenced by the runtime but not on the classpath
+-dontwarn org.slf4j.impl.StaticLoggerBinder
+-dontwarn org.slf4j.impl.StaticMDCBinder
+-dontwarn org.slf4j.impl.StaticMarkerBinder
+-dontwarn javax.naming.**
+-dontwarn org.ietf.jgss.**
