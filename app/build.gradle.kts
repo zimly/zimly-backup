@@ -109,17 +109,9 @@ dependencies {
 
     // S3
     implementation("aws.sdk.kotlin:s3:1.9.56")
-
-    // minio / S3 (to be removed)
-    implementation("io.minio:minio:8.6.0")
-
-    // needed for okhttp3/minio:
-    // Match version from https://github.com/minio/minio-java/blob/master/build.gradle
-    //noinspection GradleDependency
-    implementation("com.fasterxml.jackson.dataformat:jackson-dataformat-xml:2.19.1")
-    //noinspection GradleDependency
-    implementation("com.fasterxml.jackson.module:jackson-module-kotlin:2.19.1")
-    implementation("javax.xml.stream:stax-api:1.0-2")
+    // Used directly (url validation, okio sources); versions are pinned below.
+    implementation("com.squareup.okhttp3:okhttp:5.1.0")
+    implementation("com.squareup.okio:okio:3.16.4")
 
     implementation("androidx.core:core-ktx:1.17.0")
 
