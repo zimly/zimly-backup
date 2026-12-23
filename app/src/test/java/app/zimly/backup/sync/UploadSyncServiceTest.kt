@@ -129,7 +129,7 @@ class UploadSyncServiceTest {
         MatcherAssert.assertThat(objs.size, CoreMatchers.`is`(2))
         MatcherAssert.assertThat(objs.map { it.name }, CoreMatchers.hasItems(image1, image2))
 
-        val name = minioRepository.get(image1).`object`()
+        val name = minioRepository.stat(image1).name
         MatcherAssert.assertThat(name, CoreMatchers.`is`(image1))
 
     }
