@@ -36,11 +36,14 @@ internal class UploadProgressInterceptor : HttpInterceptor {
 
         /**
          * Reports the position of the current attempt, only advancing, never exceeding [size].
+         *
+         * The body is read in small chunks. Steps are batched, the [ProgressTracker] buffer is
+         * limited and drops values when the observer is slower than the producer.
          */
         @Synchronized
         fun advanceTo(position: Long) {
             val target = minOf(position, size)
-            if (target > reported) {
+            if (target - reported >= MIN_STEP || (target == size && target > reported)) {
                 tracker.stepBy(target - reported)
                 reported = target
             }
@@ -48,6 +51,10 @@ internal class UploadProgressInterceptor : HttpInterceptor {
 
         @Synchronized
         fun complete() = advanceTo(size)
+    }
+
+    private companion object {
+        const val MIN_STEP = 256L * 1024
     }
 
     private val uploads: MutableMap<Any, Upload> = Collections.synchronizedMap(IdentityHashMap())
