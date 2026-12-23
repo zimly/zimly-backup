@@ -107,7 +107,10 @@ dependencies {
     val roomVersion = "2.8.4"
     val lifecycleVersion = "2.10.0"
 
-    // minio / S3
+    // S3
+    implementation("aws.sdk.kotlin:s3:1.9.56")
+
+    // minio / S3 (to be removed)
     implementation("io.minio:minio:8.6.0")
 
     // needed for okhttp3/minio:
@@ -199,4 +202,14 @@ tasks.withType<Test> {
 tasks.register("getVersion") {
     val version = "v${android.defaultConfig.versionName}"
     println(version)
+}
+
+// The SDK's default engine pulls in okhttp 5.5.0, which requires compileSdk 37.
+// Pin the app's own classpaths; test classpaths (mockwebserver) are left alone.
+configurations.matching { it.name.matches(Regex("(debug|release)(Compile|Runtime)Classpath")) }.configureEach {
+    resolutionStrategy.eachDependency {
+        if (requested.group == "com.squareup.okhttp3" && requested.name.startsWith("okhttp")) {
+            useVersion("5.1.0")
+        }
+    }
 }

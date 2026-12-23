@@ -55,7 +55,7 @@ class LinodeIntegrationTest {
     }
 
     @Test
-    fun createDiff() {
+    fun createDiff() = runBlocking {
         val localContentResolver = mockk<LocalContentResolver>()
 
         every { localContentResolver.listObjects() } returns listOf(
