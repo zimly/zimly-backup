@@ -1,4 +1,4 @@
-name: Minio Compatibility
+name: RustFS Compatibility
 on:
   workflow_dispatch:
   schedule: ## Schedule the job to run at 8am on Mon, Thu.
@@ -14,5 +14,5 @@ jobs:
           distribution: temurin
           java-version: 21
           cache: 'gradle'
-      - name: Run Minio Repository tests
-        run: ./gradlew -PintegrationTests=minio check --rerun-tasks
+      - name: Run RustFS Repository tests
+        run: ./gradlew -PintegrationTests=rustfs check --rerun-tasks
