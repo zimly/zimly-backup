@@ -10,8 +10,8 @@ import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
+import okhttp3.OkHttpClient
 import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import okio.Buffer
@@ -20,7 +20,7 @@ import org.hamcrest.CoreMatchers.`is`
 import org.hamcrest.MatcherAssert.assertThat
 import org.junit.Before
 import org.junit.Test
-import java.util.concurrent.TimeUnit
+import java.io.ByteArrayInputStream
 import kotlin.random.Random
 
 
@@ -28,6 +28,7 @@ class ProgressTest {
 
     @Before
     fun setUp() {
+        AndroidBuildStub.install()
         mockkStatic(Log::class)
         every { Log.v(any(), any()) } returns 0
         every { Log.d(any(), any()) } returns 0
@@ -60,8 +61,7 @@ class ProgressTest {
         val totalSize = size.toLong()
         val progress = ProgressTracker(totalSize)
 
-        // TODO this is just the okio http client
-        val client = MinioRepository.client()
+        val client = OkHttpClient()
 
         val request: Request = Request.Builder()
             .url(baseUrl)
@@ -96,61 +96,37 @@ class ProgressTest {
         assertThat(response.code, `is`(200))
     }
 
-    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
-    fun slowDownstream() = runTest {
+    fun upload() = runTest {
 
         val server = MockWebServer()
-
-        val response = MockResponse().throttleBody(500L, 1000L, TimeUnit.MILLISECONDS)
-            .setResponseCode(200)
-        server.enqueue(response)
-        server.enqueue(response)
-
-        // Start the server.
+        server.enqueue(MockResponse().setResponseCode(200).addHeader("ETag", "\"abc\""))
         server.start()
 
-        val baseUrl = server.url("/")
-
-        val size = 5000
+        val size = 1024 * 100
         val rndBytes = Random.Default.nextBytes(size)
-        val totalSize = size.toLong() * 2
-        val progress = ProgressTracker(totalSize)
 
-        val client = MinioRepository.client(uploadProgressTracker = progress)
+        val repository = AwsS3Repository(server.url("/").toString(), "key", "secret", "bucket")
 
-        val reqBody = rndBytes.toRequestBody()
-        val request: Request = Request.Builder()
-            .url(baseUrl)
-            .put(reqBody)
-            .build()
-
-        val res = mutableListOf<Progress>()
-
-        // https://developer.android.com/kotlin/flow/test
-        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
-
-            progress.observe()
+        try {
+            val res = repository
+                .put(ByteArrayInputStream(rndBytes), "obj", "application/octet-stream", size.toLong())
                 .onEach { println("$it") }
-                .toList(res)
+                .toList()
 
+            // First entry is null
+            TestCase.assertTrue(res.first().bytesPerSec == null)
+
+            // Never more than the object size, and totals add up
+            res.forEach { TestCase.assertTrue(it.totalReadBytes <= size) }
+            assertThat(res.last().totalReadBytes, `is`(size.toLong()))
+            assertThat(res.last().percentage, `is`(1F))
+
+            val request = server.takeRequest()
+            assertThat(request.method, `is`("PUT"))
+        } finally {
+            repository.close()
+            server.shutdown()
         }
-
-        val resp1 = client.newCall(request).execute()
-        val resp2 = client.newCall(request).execute()
-
-        // First entry is null
-        TestCase.assertTrue(res.first().bytesPerSec == null)
-
-        // Rest should be around ~500 B/s
-        res.subList(1, res.size).forEach {
-            TestCase.assertTrue(it.bytesPerSec!! in 450..560)
-        }
-
-        // Totals add up
-        assertThat(res.last().totalReadBytes, `is`(totalSize))
-        assertThat(res.last().percentage, `is`(1F))
-        assertThat(resp1.code, `is`(200))
-        assertThat(resp2.code, `is`(200))
     }
 }
