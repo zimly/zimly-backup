@@ -8,6 +8,7 @@ import android.util.Log
 import app.zimly.backup.data.media.ContentObject
 import app.zimly.backup.data.media.WriteableContentResolver
 import app.zimly.backup.data.s3.AwsS3Repository
+import app.zimly.backup.data.s3.RustFsContainer
 import app.zimly.backup.data.s3.S3Object
 import io.mockk.every
 import io.mockk.coEvery
@@ -22,7 +23,6 @@ import org.hamcrest.MatcherAssert
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
-import org.testcontainers.containers.MinIOContainer
 import java.io.ByteArrayOutputStream
 import java.time.Duration
 import java.time.LocalDateTime
@@ -34,18 +34,12 @@ import kotlin.test.assertFailsWith
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28])
 class DownloadSyncServiceTest {
-    private val minioUser = "test"
-    private val minioPwd = "testtest"
-
     private lateinit var localContentResolver: WriteableContentResolver
-    private lateinit var minioRepository: AwsS3Repository
+    private lateinit var s3Repository: AwsS3Repository
 
-    private val containerName = "minio/minio:latest"
 
     @get:Rule
-    val minioContainer: MinIOContainer = MinIOContainer(containerName)
-        .withUserName(minioUser)
-        .withPassword(minioPwd)
+    val rustFsContainer = RustFsContainer()
 
     @Before
     fun setUp() {
@@ -60,9 +54,9 @@ class DownloadSyncServiceTest {
         this.localContentResolver = mockk()
 
         val bucket = "test-bucket"
-        minioRepository = AwsS3Repository(minioContainer.s3URL, minioUser, minioPwd, bucket)
+        s3Repository = AwsS3Repository(rustFsContainer.s3URL, rustFsContainer.user, rustFsContainer.password, bucket)
 
-        runBlocking { minioRepository.createBucket(bucket) }
+        runBlocking { s3Repository.createBucket(bucket) }
     }
 
     @Test
@@ -82,8 +76,8 @@ class DownloadSyncServiceTest {
         val size2 = stream2.available().toLong()
         val totalSize = size1 + size2
 
-        minioRepository.put(stream1, image1, "image/png", stream1.available().toLong()).last()
-        minioRepository.put(stream2, image2, "image/png", stream2.available().toLong()).last()
+        s3Repository.put(stream1, image1, "image/png", stream1.available().toLong()).last()
+        s3Repository.put(stream2, image2, "image/png", stream2.available().toLong()).last()
 
         every { localContentResolver.listObjects() } returns emptyList()
         val out1 = ByteArrayOutputStream()
@@ -95,7 +89,7 @@ class DownloadSyncServiceTest {
             )
         } returns out1 andThen out2
 
-        val ss = DownloadSyncService(minioRepository, localContentResolver)
+        val ss = DownloadSyncService(s3Repository, localContentResolver)
 
         // WHEN
         val res = ss.synchronize().toList().last()
@@ -109,19 +103,19 @@ class DownloadSyncServiceTest {
         assertEquals(out2.size(), size2.toInt())
 
         // Cleanup
-        minioRepository.remove(image1)
-        minioRepository.remove(image2)
+        s3Repository.remove(image1)
+        s3Repository.remove(image2)
     }
 
     @Test
     fun fail() = runTest {
 
         // GIVEN
-        minioRepository = mockk()
+        s3Repository = mockk()
         every { localContentResolver.listObjects() } returns emptyList()
-        coEvery { minioRepository.listObjects() } throws Exception("Boom")
+        coEvery { s3Repository.listObjects() } throws Exception("Boom")
 
-        val ss = DownloadSyncService(minioRepository, localContentResolver)
+        val ss = DownloadSyncService(s3Repository, localContentResolver)
 
         // WHEN
         val flow = ss.synchronize()

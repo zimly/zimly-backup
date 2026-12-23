@@ -145,7 +145,7 @@ dependencies {
     testImplementation("org.robolectric:robolectric:4.16.1")
     testImplementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.10.0")
     testImplementation("junit:junit:4.13.2")
-    testImplementation("org.testcontainers:minio:1.21.4")
+    testImplementation("org.testcontainers:testcontainers:1.21.4")
     testImplementation("com.squareup.okhttp3:mockwebserver:5.3.2")
     testImplementation("io.mockk:mockk:1.14.9")
     testImplementation("androidx.test:core-ktx:1.7.0")
@@ -175,7 +175,7 @@ tasks.withType<Test> {
             when (testProfile) {
                 "linode" -> includeTestsMatching("LinodeIntegrationTest")
                 "aws" -> includeTestsMatching("AwsIntegrationTest")
-                "minio" -> includeTestsMatching("MinioIntegrationTest")
+                "rustfs" -> includeTestsMatching("RustFsIntegrationTest")
                 "garage" -> includeTestsMatching("GarageIntegrationTest")
                 "tencent" -> includeTestsMatching("TencentIntegrationTest")
                 else -> includeTestsMatching("*IntegrationTest")
