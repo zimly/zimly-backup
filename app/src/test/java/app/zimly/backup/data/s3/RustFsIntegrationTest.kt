@@ -15,24 +15,15 @@ import org.hamcrest.MatcherAssert.assertThat
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
-import org.testcontainers.containers.MinIOContainer
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28])
-class MinioIntegrationTest {
+class RustFsIntegrationTest {
 
-    private val minioUser = "test"
-    private val minioPwd = "testtest"
-
-    private lateinit var minioRepository: AwsS3Repository
-    private val containerName = "minio/minio:latest"
-    private val minioPort = 9000
+    private lateinit var s3Repository: AwsS3Repository
 
     @get:Rule
-    val minioContainer: MinIOContainer = MinIOContainer(containerName)
-        .withUserName(minioUser)
-        .withPassword(minioPwd)
-        .withExposedPorts(minioPort)
+    val rustFsContainer = RustFsContainer()
 
     @Before
     fun setUp() {
@@ -44,8 +35,8 @@ class MinioIntegrationTest {
         every { Log.isLoggable(any(), any()) } returns false
 
         val bucket = "test-bucket"
-        minioRepository = AwsS3Repository(minioContainer.s3URL, minioUser, minioPwd, bucket)
-        runBlocking { minioRepository.createBucket(bucket) }
+        s3Repository = AwsS3Repository(rustFsContainer.s3URL, rustFsContainer.user, rustFsContainer.password, bucket)
+        runBlocking { s3Repository.createBucket(bucket) }
     }
 
 
@@ -57,13 +48,13 @@ class MinioIntegrationTest {
         val size = stream.available().toLong()
 
         val lastProgress =
-            minioRepository.put(stream, "testObj", "image/png", size)
+            s3Repository.put(stream, "testObj", "image/png", size)
                 .onEach { println(it) }
                 .last()
 
         assertThat(lastProgress.percentage, `is`(1f))
 
-        val name = minioRepository.stat("testObj").name
+        val name = s3Repository.stat("testObj").name
         assertThat(name, `is`("testObj"))
     }
 }
