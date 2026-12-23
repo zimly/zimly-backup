@@ -1,5 +1,8 @@
 package app.zimly.backup.data.s3
 
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import android.util.Log
 import io.mockk.every
 import io.mockk.mockkStatic
@@ -24,11 +27,12 @@ import java.io.ByteArrayInputStream
 import kotlin.random.Random
 
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [28])
 class ProgressTest {
 
     @Before
     fun setUp() {
-        AndroidBuildStub.install()
         mockkStatic(Log::class)
         every { Log.v(any(), any()) } returns 0
         every { Log.d(any(), any()) } returns 0

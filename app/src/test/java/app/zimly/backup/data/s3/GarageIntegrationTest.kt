@@ -1,5 +1,8 @@
 package app.zimly.backup.data.s3
 
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import android.util.Log
 import io.mockk.every
 import io.mockk.mockkStatic
@@ -21,6 +24,8 @@ import org.testcontainers.utility.MountableFile
  *
  * @see test-container/garage.toml
  */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [28])
 class GarageIntegrationTest {
 
     private val bucket = "test-bucket"
@@ -45,8 +50,6 @@ class GarageIntegrationTest {
 
     @Before
     fun setUp() {
-        AndroidBuildStub.install()
-
         mockkStatic(Log::class)
         every { Log.v(any(), any()) } returns 0
         every { Log.d(any(), any()) } returns 0
