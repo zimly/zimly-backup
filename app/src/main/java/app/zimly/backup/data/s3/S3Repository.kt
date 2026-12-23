@@ -49,7 +49,7 @@ class S3RepositoryException(
 }
 
 interface S3Repository {
-    fun listObjects(): List<S3Object>
+    suspend fun listObjects(): List<S3Object>
     suspend fun put(
         stream: InputStream,
         name: String,
