@@ -21,7 +21,7 @@
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"
         android:maxSdkVersion="32" />
 
-    <!-- usesCleartextTraffic: for non ssl communication with minio -->
+    <!-- usesCleartextTraffic: for non ssl communication with self-hosted S3 servers -->
     <!-- ??  enableOnBackInvokedCallback ?? -->
     <application
         android:name=".ZimlyApplication"
