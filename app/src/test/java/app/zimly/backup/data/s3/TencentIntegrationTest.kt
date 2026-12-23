@@ -21,10 +21,11 @@ import kotlin.time.TimeSource
 
 class TencentIntegrationTest {
 
-    private lateinit var s3Repository: MinioRepository
+    private lateinit var s3Repository: AwsS3Repository
 
     @Before
     fun setUp() {
+        AndroidBuildStub.install()
 
         mockkStatic(Log::class)
         every { Log.v(any(), any()) } returns 0
@@ -42,7 +43,7 @@ class TencentIntegrationTest {
         val secret = System.getenv("TENCENT_SECRET")
         checkNotNull(secret) { "Missing ENV key: TENCENT_SECRET" }
 
-        this.s3Repository = MinioRepository(
+        this.s3Repository = AwsS3Repository(
             url,
             key,
             secret,

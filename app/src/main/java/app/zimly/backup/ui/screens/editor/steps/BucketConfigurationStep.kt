@@ -49,7 +49,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import app.zimly.backup.data.s3.MinioRepository
+import app.zimly.backup.data.s3.AwsS3Repository
 import app.zimly.backup.ui.components.Notification
 import app.zimly.backup.ui.components.NotificationProvider
 import app.zimly.backup.ui.screens.editor.form.BucketForm
@@ -88,7 +88,7 @@ class BucketViewModel(
 
     suspend fun verify() {
         val bucketConfiguration = bucketForm.values()
-        val repo = MinioRepository(
+        val repo = AwsS3Repository(
             bucketConfiguration.url,
             bucketConfiguration.key,
             bucketConfiguration.secret,
