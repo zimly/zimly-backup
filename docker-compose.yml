@@ -1,6 +1,6 @@
 version: '3'
 services:
-  rustfs:
+  zimly-s3:
     image: rustfs/rustfs:1.0.0
     container_name: zm-rustfs
     ports:
@@ -8,3 +8,20 @@ services:
     environment:
       RUSTFS_ACCESS_KEY: test
       RUSTFS_SECRET_KEY: testtest
+
+  zimly-s3-init:
+    container_name: zimly-s3-init
+    image: rustfs/rc:latest
+    depends_on:
+      - zimly-s3
+    entrypoint: >
+      /bin/sh -c '
+          sleep 5s;
+          rc alias set zimly-s3 http://zimly-s3:9000 test testtest;
+          if [ -n "$(rc ls zimly-s3)" ]; then
+              echo "Bucket found... skipping creation of bucket"
+          else
+              echo "Creating bucket..."
+              rc mb --ignore-existing zimly-s3/test;
+          fi
+      '
