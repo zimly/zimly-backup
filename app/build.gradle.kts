@@ -108,7 +108,7 @@ dependencies {
     val lifecycleVersion = "2.11.1"
 
     // S3
-    implementation("aws.sdk.kotlin:s3:1.10.1")
+    implementation("aws.sdk.kotlin:s3:1.9.63")
     // Used directly (url validation, okio sources); versions are pinned below.
     implementation("com.squareup.okhttp3:okhttp:5.5.1")
     implementation("com.squareup.okio:okio:3.19.0")
