@@ -8,16 +8,19 @@ plugins {
     id("com.github.triplet.play") version "4.1.2"
     kotlin("plugin.serialization") version "2.5.0" // Used for API calls in tests
 }
-
-extensions.configure<ApplicationExtension> {
-    compileSdk = 36
+android {
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 2
+        }
+    }
 
     defaultConfig {
         // This gets hot-patched for Google Play releases.
         applicationId = "app.zimly.backup"
         namespace = "app.zimly.backup"
         minSdk = 29
-        targetSdk = 36
+        targetSdk = 37
         versionCode = 93
         versionName = "3.4.1"
 
