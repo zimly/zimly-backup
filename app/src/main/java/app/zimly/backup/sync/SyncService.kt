@@ -7,11 +7,11 @@ import app.zimly.backup.data.db.remote.SyncDirection
 import app.zimly.backup.data.media.ContentType
 import app.zimly.backup.data.media.LocalDocumentsResolver
 import app.zimly.backup.data.media.LocalMediaResolverImpl
-import app.zimly.backup.data.s3.MinioRepository
+import app.zimly.backup.data.s3.AwsS3Repository
 import kotlinx.coroutines.flow.Flow
 
 interface SyncService {
-    fun calculateDiff(): Diff
+    suspend fun calculateDiff(): Diff
     fun synchronize(): Flow<SyncProgress>
 
     companion object {
@@ -21,7 +21,7 @@ interface SyncService {
         fun get(context: Context, remote: Remote): SyncService {
 
             val s3Repository =
-                MinioRepository(remote.url, remote.key, remote.secret, remote.bucket, remote.region, remote.virtualHostedStyle)
+                AwsS3Repository(remote.url, remote.key, remote.secret, remote.bucket, remote.region, remote.virtualHostedStyle)
 
             return when (remote.contentType) {
                 ContentType.MEDIA -> {

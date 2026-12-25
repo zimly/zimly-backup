@@ -1,5 +1,8 @@
 package app.zimly.backup.data.s3
 
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import android.util.Log
 import app.zimly.backup.data.media.ContentObject
 import app.zimly.backup.data.media.LocalContentResolver
@@ -19,13 +22,14 @@ import org.junit.Test
 import java.time.Instant
 import kotlin.time.TimeSource
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [28])
 class TencentIntegrationTest {
 
-    private lateinit var s3Repository: MinioRepository
+    private lateinit var s3Repository: AwsS3Repository
 
     @Before
     fun setUp() {
-
         mockkStatic(Log::class)
         every { Log.v(any(), any()) } returns 0
         every { Log.d(any(), any()) } returns 0
@@ -42,7 +46,7 @@ class TencentIntegrationTest {
         val secret = System.getenv("TENCENT_SECRET")
         checkNotNull(secret) { "Missing ENV key: TENCENT_SECRET" }
 
-        this.s3Repository = MinioRepository(
+        this.s3Repository = AwsS3Repository(
             url,
             key,
             secret,
@@ -75,7 +79,7 @@ class TencentIntegrationTest {
         val bytesPerSec = size * 1000 / duration
 
         // THEN
-        val name = s3Repository.get("testObj").`object`()
+        val name = s3Repository.stat("testObj").name
         val filtered = res.filter { it.bytesPerSec != null }
         val avgSpeed = filtered.sumOf { it.bytesPerSec!! } / filtered.size
 
@@ -87,7 +91,7 @@ class TencentIntegrationTest {
     }
 
     @Test
-    fun createDiff() {
+    fun createDiff() = runBlocking {
         val localContentResolver = mockk<LocalContentResolver>()
 
         every { localContentResolver.listObjects() } returns listOf(

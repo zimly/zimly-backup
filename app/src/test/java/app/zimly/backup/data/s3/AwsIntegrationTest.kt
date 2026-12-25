@@ -1,5 +1,8 @@
 package app.zimly.backup.data.s3
 
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import android.util.Log
 import app.zimly.backup.data.media.LocalContentResolver
 import app.zimly.backup.data.media.ContentObject
@@ -19,9 +22,11 @@ import org.junit.Test
 import java.time.Instant
 import kotlin.time.TimeSource
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [28])
 class AwsIntegrationTest {
 
-    private lateinit var s3Repository: MinioRepository
+    private lateinit var s3Repository: AwsS3Repository
 
     @Before
     fun setUp() {
@@ -41,7 +46,7 @@ class AwsIntegrationTest {
         requireNotNull(key) { "Test case needs valid AWS key for zimly-test bucket" }
         requireNotNull(secret) { "Test case needs valid AWS secret for zimly-test bucket" }
 
-        this.s3Repository = MinioRepository(url, key, secret, bucket, region, false)
+        this.s3Repository = AwsS3Repository(url, key, secret, bucket, region, false)
     }
 
     @Test
@@ -67,7 +72,7 @@ class AwsIntegrationTest {
         val bytesPerSec = size * 1000 / duration
 
         // THEN
-        val name = s3Repository.get("testObj").`object`()
+        val name = s3Repository.stat("testObj").name
         val filtered = res.filter { it.bytesPerSec != null }
         val avgSpeed = filtered.sumOf { it.bytesPerSec!! } / filtered.size
 
@@ -79,7 +84,7 @@ class AwsIntegrationTest {
     }
 
     @Test
-    fun createDiff() {
+    fun createDiff() = runBlocking {
         val localContentResolver = mockk<LocalContentResolver>()
 
         every { localContentResolver.listObjects() } returns listOf(ContentObject("Camera/test_image.png", "Camera/test_image.png", 123L, "image/png", mockk(), Instant.now().toEpochMilli()))

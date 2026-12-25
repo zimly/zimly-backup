@@ -15,10 +15,25 @@ import org.junit.After
 import org.junit.ClassRule
 import org.junit.Test
 import org.junit.rules.ExternalResource
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import java.time.Instant
 import kotlin.time.TimeSource
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [28])
 class LinodeIntegrationTest {
+
+    // Created within the test (Robolectric sandbox), not in the class rule
+    private val repository by lazy {
+        AwsS3Repository(
+            bucket.s3Endpoint,
+            accessKey.accessKey,
+            accessKey.secretKey,
+            bucket.label,
+        )
+    }
 
     @Test
     fun putLinode() = runTest {
@@ -43,7 +58,7 @@ class LinodeIntegrationTest {
         val bytesPerSec = size * 1000 / duration
 
         // THEN
-        val name = repository.get("testObj").`object`()
+        val name = repository.stat("testObj").name
         val filtered = res.filter { it.bytesPerSec != null }
         val avgSpeed = filtered.sumOf { it.bytesPerSec!! } / filtered.size
 
@@ -55,7 +70,7 @@ class LinodeIntegrationTest {
     }
 
     @Test
-    fun createDiff() {
+    fun createDiff() = runBlocking {
         val localContentResolver = mockk<LocalContentResolver>()
 
         every { localContentResolver.listObjects() } returns listOf(
@@ -85,7 +100,6 @@ class LinodeIntegrationTest {
         private lateinit var api: LinodeApi
         private lateinit var bucket: LinodeApi.BucketResponse
         private lateinit var accessKey: LinodeApi.KeyResponse
-        private lateinit var repository: MinioRepository
 
         @JvmField
         @ClassRule
@@ -98,13 +112,6 @@ class LinodeIntegrationTest {
                 api = LinodeApi(token)
                 bucket = api.createBucket("zimly-test")
                 accessKey = api.createKey("zimly-test", bucket.label)
-
-                repository = MinioRepository(
-                    bucket.s3Endpoint,
-                    accessKey.accessKey,
-                    accessKey.secretKey,
-                    bucket.label,
-                )
             }
 
             override fun after() {

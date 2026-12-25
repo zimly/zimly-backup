@@ -1,5 +1,8 @@
 package app.zimly.backup.data.s3
 
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import android.util.Log
 import io.mockk.every
 import io.mockk.mockkStatic
@@ -12,26 +15,18 @@ import org.hamcrest.MatcherAssert.assertThat
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
-import org.testcontainers.containers.MinIOContainer
 
-class MinioIntegrationTest {
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [28])
+class RustFsIntegrationTest {
 
-    private val minioUser = "test"
-    private val minioPwd = "testtest"
-
-    private lateinit var minioRepository: MinioRepository
-    private val containerName = "minio/minio:latest"
-    private val minioPort = 9000
+    private lateinit var s3Repository: AwsS3Repository
 
     @get:Rule
-    val minioContainer: MinIOContainer = MinIOContainer(containerName)
-        .withUserName(minioUser)
-        .withPassword(minioPwd)
-        .withExposedPorts(minioPort)
+    val rustFsContainer = RustFsContainer()
 
     @Before
     fun setUp() {
-
         mockkStatic(Log::class)
         every { Log.v(any(), any()) } returns 0
         every { Log.d(any(), any()) } returns 0
@@ -40,8 +35,8 @@ class MinioIntegrationTest {
         every { Log.isLoggable(any(), any()) } returns false
 
         val bucket = "test-bucket"
-        minioRepository = MinioRepository(minioContainer.s3URL, minioUser, minioPwd, bucket)
-        runBlocking { minioRepository.createBucket(bucket) }
+        s3Repository = AwsS3Repository(rustFsContainer.s3URL, rustFsContainer.user, rustFsContainer.password, bucket)
+        runBlocking { s3Repository.createBucket(bucket) }
     }
 
 
@@ -53,13 +48,13 @@ class MinioIntegrationTest {
         val size = stream.available().toLong()
 
         val lastProgress =
-            minioRepository.put(stream, "testObj", "image/png", size)
+            s3Repository.put(stream, "testObj", "image/png", size)
                 .onEach { println(it) }
                 .last()
 
         assertThat(lastProgress.percentage, `is`(1f))
 
-        val name = minioRepository.get("testObj").`object`()
+        val name = s3Repository.stat("testObj").name
         assertThat(name, `is`("testObj"))
     }
 }

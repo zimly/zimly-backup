@@ -49,7 +49,8 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import app.zimly.backup.data.s3.MinioRepository
+import app.zimly.backup.data.s3.AwsS3Repository
+import app.zimly.backup.data.s3.S3RepositoryException
 import app.zimly.backup.ui.components.Notification
 import app.zimly.backup.ui.components.NotificationProvider
 import app.zimly.backup.ui.screens.editor.form.BucketForm
@@ -58,7 +59,6 @@ import app.zimly.backup.ui.screens.editor.form.field.FieldState
 import app.zimly.backup.ui.screens.editor.steps.components.WizardStep
 import app.zimly.backup.ui.theme.ZimzyncTheme
 import app.zimly.backup.ui.theme.containerBackground
-import io.minio.errors.ErrorResponseException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -88,7 +88,7 @@ class BucketViewModel(
 
     suspend fun verify() {
         val bucketConfiguration = bucketForm.values()
-        val repo = MinioRepository(
+        val repo = AwsS3Repository(
             bucketConfiguration.url,
             bucketConfiguration.key,
             bucketConfiguration.secret,
@@ -103,14 +103,10 @@ class BucketViewModel(
                 if (bucketExists) "Connection successful, bucket exists!" else "Bucket does not exist!"
             notification.update { Notification(message = message, type = Notification.Type.INFO) }
         } catch (e: Exception) {
-            val cause = e.cause ?: e
+            val cause = if (e is S3RepositoryException) e else e.cause ?: e
             var message = cause.message
-            if (cause is ErrorResponseException) {
-                cause.errorResponse().message()
-                val status = cause.response().code
-                val mes = cause.errorResponse().message()
-                val errorCode = cause.errorResponse().code()
-                message = "status: $status, message: $mes, errorCode: $errorCode"
+            if (cause is S3RepositoryException) {
+                message = cause.describe()
             }
             notification.update {
                 Notification(
@@ -118,6 +114,8 @@ class BucketViewModel(
                     type = Notification.Type.ERROR
                 )
             }
+        } finally {
+            repo.close()
         }
     }
 

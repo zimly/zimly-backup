@@ -1,10 +1,14 @@
 package app.zimly.backup.sync
 
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import android.net.Uri
 import android.util.Log
 import app.zimly.backup.data.media.ContentObject
 import app.zimly.backup.data.media.LocalContentResolver
-import app.zimly.backup.data.s3.MinioRepository
+import app.zimly.backup.data.s3.AwsS3Repository
+import app.zimly.backup.data.s3.RustFsContainer
 import app.zimly.backup.data.s3.S3Object
 import io.mockk.every
 import io.mockk.mockk
@@ -17,7 +21,6 @@ import org.hamcrest.MatcherAssert
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
-import org.testcontainers.containers.MinIOContainer
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDateTime
@@ -25,23 +28,18 @@ import java.time.ZoneId
 import java.time.ZonedDateTime
 import kotlin.test.assertEquals
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [28])
 class UploadSyncServiceTest {
-    private val minioUser = "test"
-    private val minioPwd = "testtest"
-
     private lateinit var localContentResolver: LocalContentResolver
-    private lateinit var minioRepository: MinioRepository
+    private lateinit var s3Repository: AwsS3Repository
 
-    private val containerName = "minio/minio:latest"
 
     @get:Rule
-    val minioContainer: MinIOContainer = MinIOContainer(containerName)
-        .withUserName(minioUser)
-        .withPassword(minioPwd)
+    val rustFsContainer = RustFsContainer()
 
     @Before
     fun setUp() {
-
         mockkStatic(Log::class)
         every { Log.v(any(), any()) } returns 0
         every { Log.d(any(), any()) } returns 0
@@ -51,13 +49,13 @@ class UploadSyncServiceTest {
         this.localContentResolver = mockk()
 
         val bucket = "test-bucket"
-        minioRepository = MinioRepository(minioContainer.s3URL, minioUser, minioPwd, bucket)
+        s3Repository = AwsS3Repository(rustFsContainer.s3URL, rustFsContainer.user, rustFsContainer.password, bucket)
 
-        runBlocking { minioRepository.createBucket(bucket) }
+        runBlocking { s3Repository.createBucket(bucket) }
     }
 
     @Test
-    fun localDiff() {
+    fun localDiff() = runTest {
         val uri = mockk<Uri>()
         every { localContentResolver.listObjects() } returns listOf(
             ContentObject(
@@ -70,7 +68,7 @@ class UploadSyncServiceTest {
             )
         )
 
-        val ss = UploadSyncService(minioRepository, localContentResolver)
+        val ss = UploadSyncService(s3Repository, localContentResolver)
 
         val diff = ss.calculateDiff()
         MatcherAssert.assertThat(diff.remotes.size, CoreMatchers.`is`(0))
@@ -114,7 +112,7 @@ class UploadSyncServiceTest {
         every { localContentResolver.listObjects() } returns listOf(obj1, obj2)
         every { localContentResolver.getInputStream(any()) } returns stream1 andThen stream2
 
-        val ss = UploadSyncService(minioRepository, localContentResolver)
+        val ss = UploadSyncService(s3Repository, localContentResolver)
 
         // WHEN
         val res = ss.synchronize().last()
@@ -125,11 +123,11 @@ class UploadSyncServiceTest {
         MatcherAssert.assertThat(res.percentage, CoreMatchers.`is`(1f))
 
         //Thread.sleep(3000)
-        val objs = minioRepository.listObjects()
+        val objs = s3Repository.listObjects()
         MatcherAssert.assertThat(objs.size, CoreMatchers.`is`(2))
         MatcherAssert.assertThat(objs.map { it.name }, CoreMatchers.hasItems(image1, image2))
 
-        val name = minioRepository.get(image1).`object`()
+        val name = s3Repository.stat(image1).name
         MatcherAssert.assertThat(name, CoreMatchers.`is`(image1))
 
     }

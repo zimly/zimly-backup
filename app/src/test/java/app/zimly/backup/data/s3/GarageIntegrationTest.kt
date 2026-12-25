@@ -1,5 +1,8 @@
 package app.zimly.backup.data.s3
 
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import android.util.Log
 import io.mockk.every
 import io.mockk.mockkStatic
@@ -21,6 +24,8 @@ import org.testcontainers.utility.MountableFile
  *
  * @see test-container/garage.toml
  */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [28])
 class GarageIntegrationTest {
 
     private val bucket = "test-bucket"
@@ -29,7 +34,7 @@ class GarageIntegrationTest {
     private val apiKey = "GKd9cde580fadf7f6255e9a3e1"
     private val apiSecret = "cf81ffd289cd56a4ec1fea99e488cfa04537a30fc416769131e14c7237b70348"
 
-    private lateinit var minioRepository: MinioRepository
+    private lateinit var minioRepository: AwsS3Repository
     private val containerName = "dxflrs/garage:v1.1.0"
     private val s3Port = 3900
 
@@ -45,7 +50,6 @@ class GarageIntegrationTest {
 
     @Before
     fun setUp() {
-
         mockkStatic(Log::class)
         every { Log.v(any(), any()) } returns 0
         every { Log.d(any(), any()) } returns 0
@@ -56,7 +60,7 @@ class GarageIntegrationTest {
         bootstrapGarage()
 
         val endpoint = "http://${garageContainer.host}:${garageContainer.firstMappedPort}"
-        minioRepository = MinioRepository(endpoint, apiKey, apiSecret, bucket, region, false)
+        minioRepository = AwsS3Repository(endpoint, apiKey, apiSecret, bucket, region, false)
     }
 
     @Test
@@ -73,7 +77,7 @@ class GarageIntegrationTest {
 
         assertThat(lastProgress.percentage, `is`(1f))
 
-        val name = minioRepository.get("testObj").`object`()
+        val name = minioRepository.stat("testObj").name
         assertThat(name, `is`("testObj"))
     }
 

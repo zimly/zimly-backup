@@ -5,19 +5,22 @@ plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
     id("com.google.devtools.ksp")
-    id("com.github.triplet.play") version "4.0.0"
-    kotlin("plugin.serialization") version "2.3.0" // Used for API calls in tests
+    id("com.github.triplet.play") version "4.1.2"
+    kotlin("plugin.serialization") version "2.5.0" // Used for API calls in tests
 }
-
-extensions.configure<ApplicationExtension> {
-    compileSdk = 36
+android {
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 2
+        }
+    }
 
     defaultConfig {
         // This gets hot-patched for Google Play releases.
         applicationId = "app.zimly.backup"
         namespace = "app.zimly.backup"
         minSdk = 29
-        targetSdk = 36
+        targetSdk = 37
         versionCode = 93
         versionName = "3.4.1"
 
@@ -97,28 +100,23 @@ dependencies {
 
     // https://developer.android.com/develop/ui/compose/bom
     // Not very happy with this, feels like it's not fully thought through, e.g. androidx dependencies.
-    val composeBom = platform("androidx.compose:compose-bom:2025.12.00")
+    val composeBom = platform("androidx.compose:compose-bom:2026.12.00")
     implementation(composeBom)
     testImplementation(composeBom)
     androidTestImplementation(composeBom)
     debugImplementation(platform(composeBom))
 
-    val workManagerVersion = "2.11.1"
-    val roomVersion = "2.8.4"
-    val lifecycleVersion = "2.10.0"
+    val workManagerVersion = "2.12.0"
+    val roomVersion = "2.8.5"
+    val lifecycleVersion = "2.11.1"
 
-    // minio / S3
-    implementation("io.minio:minio:8.6.0")
+    // S3
+    implementation("aws.sdk.kotlin:s3:1.9.63")
+    // Used directly (url validation, okio sources); versions are pinned below.
+    implementation("com.squareup.okhttp3:okhttp:5.5.1")
+    implementation("com.squareup.okio:okio:3.19.0")
 
-    // needed for okhttp3/minio:
-    // Match version from https://github.com/minio/minio-java/blob/master/build.gradle
-    //noinspection GradleDependency
-    implementation("com.fasterxml.jackson.dataformat:jackson-dataformat-xml:2.19.1")
-    //noinspection GradleDependency
-    implementation("com.fasterxml.jackson.module:jackson-module-kotlin:2.19.1")
-    implementation("javax.xml.stream:stax-api:1.0-2")
-
-    implementation("androidx.core:core-ktx:1.17.0")
+    implementation("androidx.core:core-ktx:1.20.0")
 
     // Managed dependencies
     implementation("androidx.compose.material3:material3")
@@ -132,8 +130,8 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:$lifecycleVersion")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:$lifecycleVersion")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:$lifecycleVersion")
-    implementation("androidx.activity:activity-compose:1.12.4")
-    implementation("androidx.navigation:navigation-compose:2.9.7")
+    implementation("androidx.activity:activity-compose:1.13.1")
+    implementation("androidx.navigation:navigation-compose:2.10.2")
 
     implementation("androidx.documentfile:documentfile:1.1.0")
 
@@ -147,15 +145,15 @@ dependencies {
     // To use Kotlin annotation processing tool (ksp)
     ksp("androidx.room:room-compiler:$roomVersion")
 
-    testImplementation("org.robolectric:robolectric:4.16.1")
-    testImplementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.10.0")
+    testImplementation("org.robolectric:robolectric:4.18.1")
+    testImplementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
     testImplementation("junit:junit:4.13.2")
-    testImplementation("org.testcontainers:minio:1.21.4")
-    testImplementation("com.squareup.okhttp3:mockwebserver:5.3.2")
-    testImplementation("io.mockk:mockk:1.14.9")
+    testImplementation("org.testcontainers:testcontainers:2.0.5")
+    testImplementation("com.squareup.okhttp3:mockwebserver:5.5.1")
+    testImplementation("io.mockk:mockk:1.14.13")
     testImplementation("androidx.test:core-ktx:1.7.0")
-    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.10.2")
-    testImplementation("org.jetbrains.kotlin:kotlin-test:2.3.0")
+    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.11.0")
+    testImplementation("org.jetbrains.kotlin:kotlin-test:2.4.20")
 
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")
 
@@ -163,7 +161,7 @@ dependencies {
     androidTestImplementation("androidx.test.ext:junit:1.3.0")
     androidTestImplementation("androidx.work:work-testing:$workManagerVersion")
     androidTestImplementation("androidx.test:rules:1.7.0")
-    androidTestImplementation("io.mockk:mockk-android:1.14.9")
+    androidTestImplementation("io.mockk:mockk-android:1.14.13")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
@@ -180,7 +178,7 @@ tasks.withType<Test> {
             when (testProfile) {
                 "linode" -> includeTestsMatching("LinodeIntegrationTest")
                 "aws" -> includeTestsMatching("AwsIntegrationTest")
-                "minio" -> includeTestsMatching("MinioIntegrationTest")
+                "rustfs" -> includeTestsMatching("RustFsIntegrationTest")
                 "garage" -> includeTestsMatching("GarageIntegrationTest")
                 "tencent" -> includeTestsMatching("TencentIntegrationTest")
                 else -> includeTestsMatching("*IntegrationTest")
@@ -199,4 +197,14 @@ tasks.withType<Test> {
 tasks.register("getVersion") {
     val version = "v${android.defaultConfig.versionName}"
     println(version)
+}
+
+// The SDK's default engine pulls in okhttp 5.5.0, which requires compileSdk 37.
+// Pin the app's own classpaths; test classpaths (mockwebserver) are left alone.
+configurations.matching { it.name.matches(Regex("(debug|release)(Compile|Runtime)Classpath")) }.configureEach {
+    resolutionStrategy.eachDependency {
+        if (requested.group == "com.squareup.okhttp3" && requested.name.startsWith("okhttp")) {
+            useVersion("5.1.0")
+        }
+    }
 }

@@ -1,6 +1,6 @@
 # Zimly
 
-A straightforward Android application designed for synchronizing your local media, such as photos and videos, with any S3-compatible storage solution, whether it's self-hosted using platforms like Minio, or Cloud Storage options like AWS S3.
+A straightforward Android application designed for synchronizing your local media, such as photos and videos, with any S3-compatible storage solution, whether it's self-hosted using platforms like RustFS or Garage, or Cloud Storage options like AWS S3.
 
 Key Features:
 
