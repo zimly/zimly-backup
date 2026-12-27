@@ -94,11 +94,11 @@ class AwsS3Repository(
     /**
      * Maps SDK exceptions to the SDK agnostic [S3RepositoryException].
      */
-    @OptIn(InternalApi::class)
     private fun Throwable.toRepositoryException(): Throwable {
         if (this !is S3Exception) return this
-        val response = sdkErrorMetadata.attributes.getOrNull(ServiceErrorMetadata.ProtocolResponse) as? HttpResponse
+        val response = sdkErrorMetadata.protocolResponse as? HttpResponse
         return S3RepositoryException(
+            // TODO: Instead use protocolResponse.summary
             response?.status?.value,
             sdkErrorMetadata.errorCode,
             message,
