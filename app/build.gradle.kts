@@ -148,7 +148,8 @@ dependencies {
     testImplementation("org.robolectric:robolectric:4.18.1")
     testImplementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
     testImplementation("junit:junit:4.13.2")
-    testImplementation("org.testcontainers:testcontainers:2.0.5")
+    // 2.x dropped JUnit 4 support, tests run on JUnit 4 + Robolectric
+    testImplementation("org.testcontainers:testcontainers:1.21.4")
     testImplementation("com.squareup.okhttp3:mockwebserver:5.5.1")
     testImplementation("io.mockk:mockk:1.14.13")
     testImplementation("androidx.test:core-ktx:1.7.0")
