@@ -34,8 +34,10 @@ class StartScreenKtTest {
 
         val dao = db.remoteDao()
 
+        val viewModel = StartViewModel(dao)
+
         composeTestRule.setContent {
-            StartScreen(viewModel = StartViewModel(dao), { _, _ -> }, {})
+            StartScreen(viewModel = viewModel, { _, _ -> }, {})
         }
 
         composeTestRule.onNodeWithText("Tap the + button below to create your first backup configuration.").assertIsDisplayed()
@@ -70,8 +72,10 @@ class StartScreenKtTest {
         }
 
 
+        val viewModel = StartViewModel(dao)
+
         composeTestRule.setContent {
-            StartScreen(viewModel = StartViewModel(dao), { _, _ -> }, {})
+            StartScreen(viewModel = viewModel, { _, _ -> }, {})
         }
 
         composeTestRule.onNodeWithText("https://zimly.cloud").assertIsDisplayed()
@@ -106,8 +110,10 @@ class StartScreenKtTest {
         }
 
 
+        val viewModel = StartViewModel(dao)
+
         composeTestRule.setContent {
-            StartScreen(viewModel = StartViewModel(dao), { _,_ -> }, {})
+            StartScreen(viewModel = viewModel, { _, _ -> }, {})
         }
 
         composeTestRule.onNodeWithTag("Zimly Title").assertIsDisplayed()
