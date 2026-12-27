@@ -7,7 +7,7 @@ import okio.Source
 import okio.buffer
 import java.io.InputStream
 import java.io.OutputStream
-import java.time.ZonedDateTime
+import java.time.Instant
 
 
 data class S3Object(
@@ -17,7 +17,7 @@ data class S3Object(
     var name: String,
     var size: Long,
     var checksum: String,
-    var modified: ZonedDateTime,
+    var modified: Instant,
 )
 
 /**
@@ -28,7 +28,7 @@ data class S3ObjectMetadata(
     val size: Long,
     val contentType: String?,
     val etag: String?,
-    val modified: ZonedDateTime?,
+    val modified: Instant?,
 )
 
 /**

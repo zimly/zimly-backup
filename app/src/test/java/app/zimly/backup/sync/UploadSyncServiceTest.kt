@@ -173,7 +173,7 @@ class UploadSyncServiceTest {
                 name = "Camera/test_image.png",
                 size = 123,
                 checksum = "awd",
-                modified = later,
+                modified = later.toInstant(),
             )
         )
         val uploads = UploadSyncService.calculateUploads(locales, remotes)
@@ -204,7 +204,7 @@ class UploadSyncServiceTest {
                 name = "Camera/test_image.png",
                 size = 123,
                 checksum = "awd",
-                modified = earlier,
+                modified = earlier.toInstant(),
             )
         )
         val uploads = UploadSyncService.calculateUploads(locals, remotes)

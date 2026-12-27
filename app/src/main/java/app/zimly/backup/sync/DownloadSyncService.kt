@@ -47,7 +47,7 @@ class DownloadSyncService(
 
             return remotes.filter { remote ->
                 val local = localsByPath[remote.name]
-                val isNewOrUpdatedRemote = local == null || local.lastModified < remote.modified.toInstant().toEpochMilli()
+                val isNewOrUpdatedRemote = local == null || local.lastModified < remote.modified.toEpochMilli()
                 isNewOrUpdatedRemote
             }
         }
