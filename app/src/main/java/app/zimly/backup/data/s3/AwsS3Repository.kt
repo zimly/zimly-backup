@@ -234,7 +234,7 @@ class AwsS3Repository(
         launch {
             progressTracker.observe().collect { send(it) }
         }
-        try {
+        stream.use { stream ->
             val request = PutObjectRequest {
                 this.bucket = this@AwsS3Repository.bucket
                 this.key = name
@@ -247,8 +247,6 @@ class AwsS3Repository(
                 // Aligns the progress with the object size, regardless of encoding overhead
                 handle.complete()
             }
-        } finally {
-            stream.close()
         }
     }
 }
