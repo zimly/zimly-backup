@@ -21,8 +21,8 @@ android {
         namespace = "app.zimly.backup"
         minSdk = 29
         targetSdk = 37
-        versionCode = 93
-        versionName = "3.4.1"
+        versionCode = 94
+        versionName = "3.5.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 

@@ -1,5 +1,5 @@
-3.4.1
-* Restore keyboard visibility and field focus when rotating the device #60
+3.5.0
+* Migrate S3 Client from Minio SDK to AWS SDK for Kotlin #67
 
 Full changelog:
 https://github.com/zimly/zimly-backup/releases
