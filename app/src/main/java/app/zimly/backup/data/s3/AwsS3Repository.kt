@@ -25,6 +25,7 @@ import aws.smithy.kotlin.runtime.content.asByteStream
 import aws.smithy.kotlin.runtime.content.toFlow
 import aws.smithy.kotlin.runtime.http.response.HttpResponse
 import aws.smithy.kotlin.runtime.net.url.Url
+import aws.smithy.kotlin.runtime.time.toJvmInstant
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
@@ -33,8 +34,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.InputStream
 import java.io.OutputStream
-import java.time.ZoneOffset
-import java.time.ZonedDateTime
+import java.time.Instant
 import kotlin.time.Duration.Companion.minutes
 
 /**
@@ -141,12 +141,7 @@ class AwsS3Repository(
                 continuationToken = token
             })
             response.contents?.forEach {
-                val modified = it.lastModified?.let { instant ->
-                    ZonedDateTime.ofInstant(
-                        java.time.Instant.ofEpochSecond(instant.epochSeconds, instant.nanosecondsOfSecond.toLong()),
-                        ZoneOffset.UTC
-                    )
-                } ?: ZonedDateTime.now(ZoneOffset.UTC)
+                val modified = it.lastModified?.toJvmInstant() ?: Instant.now()
                 result.add(S3Object(it.key!!, it.size ?: 0L, it.eTag ?: "", modified))
             }
             token = if (response.isTruncated == true) response.nextContinuationToken else null
@@ -164,12 +159,7 @@ class AwsS3Repository(
             size = response.contentLength ?: 0L,
             contentType = response.contentType,
             etag = response.eTag,
-            modified = response.lastModified?.let {
-                ZonedDateTime.ofInstant(
-                    java.time.Instant.ofEpochSecond(it.epochSeconds, it.nanosecondsOfSecond.toLong()),
-                    ZoneOffset.UTC
-                )
-            }
+            modified = response.lastModified?.toJvmInstant()
         )
     }
 

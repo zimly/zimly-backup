@@ -134,7 +134,7 @@ class DownloadSyncServiceTest {
                 name = "test/test_image.png",
                 size = 123,
                 checksum = "awd",
-                modified = ZonedDateTime.now(),
+                modified = java.time.Instant.now(),
             )
         )
         val locales = emptyList<ContentObject>()
@@ -155,7 +155,7 @@ class DownloadSyncServiceTest {
                 name = "test/test_image.png",
                 size = 123,
                 checksum = "awd",
-                modified = earlier,
+                modified = earlier.toInstant(),
             )
         )
         val locales = listOf(
@@ -186,7 +186,7 @@ class DownloadSyncServiceTest {
                 name = "test/test_image.png",
                 size = 123,
                 checksum = "awd",
-                modified = later,
+                modified = later.toInstant(),
             )
         )
         val locales = listOf(

@@ -55,7 +55,7 @@ class UploadSyncService(
 
             return locals.filter { local ->
                 val remote = remotesByName[local.path]
-                val isNewOrUpdatedLocal = remote == null || local.lastModified > remote.modified.toInstant().toEpochMilli()
+                val isNewOrUpdatedLocal = remote == null || local.lastModified > remote.modified.toEpochMilli()
                 isNewOrUpdatedLocal
             }
         }
