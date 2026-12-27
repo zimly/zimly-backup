@@ -31,9 +31,11 @@ class MediaPermissionContainerTest {
 
         every { permissionService.permissionsDenied(any()) } returns false
 
+        val viewModel = MediaPermissionViewModel(permissionService)
+
         // Start the app
         composeTestRule.setContent {
-            MediaPermissionContainer(viewModel = MediaPermissionViewModel(permissionService))
+            MediaPermissionContainer(viewModel = viewModel)
         }
 
         // helper
