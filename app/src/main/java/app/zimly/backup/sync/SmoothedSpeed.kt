@@ -12,9 +12,12 @@ import kotlin.time.TimeSource
  *
  * Apply after sampling the flow, emissions closer than [MIN_WINDOW] to each other are merged into
  * the next measurement.
+ *
+ * The [timeSource] is only meant to be replaced in tests.
  */
-fun Flow<SyncProgress>.withSmoothedSpeed(): Flow<SyncProgress> = flow {
-    val timeSource = TimeSource.Monotonic
+fun Flow<SyncProgress>.withSmoothedSpeed(
+    timeSource: TimeSource = TimeSource.Monotonic
+): Flow<SyncProgress> = flow {
     var windowStart = timeSource.markNow()
     var windowBytes = 0L
     var average: Double? = null
