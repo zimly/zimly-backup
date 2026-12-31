@@ -8,6 +8,7 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import kotlin.test.assertEquals
+import kotlin.time.Duration.Companion.milliseconds
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class SampleWithLastTest {
@@ -20,7 +21,7 @@ class SampleWithLastTest {
         val testFlow = flow {
             for (value in values) {
                 emit(value)
-                advanceTimeBy(100) // simulate 100ms between emissions
+                advanceTimeBy(100.milliseconds) // simulate 100ms between emissions
             }
         }
 
