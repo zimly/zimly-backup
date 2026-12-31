@@ -10,7 +10,6 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.asFlow
-import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.flatMapConcat
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
@@ -21,7 +20,7 @@ import kotlinx.coroutines.flow.runningFold
 class UploadSyncService(
     private val s3Repository: S3Repository,
     private val localContentResolver: LocalContentResolver,
-    private val debounce: Long = 0L
+    private val samplePeriod: Long = 500L
 ) :
     SyncService {
 
@@ -115,7 +114,8 @@ class UploadSyncService(
             .onStart {
                 emit(SyncProgress.EMPTY.copy(totalFiles = totalFiles, totalBytes = totalBytes))
             }
-            .debounce(debounce)
+            .sampleWithLast(samplePeriod)
+            .withSmoothedSpeed()
             .collect { emit(it) }
     }
 }

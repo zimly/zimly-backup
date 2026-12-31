@@ -115,6 +115,7 @@ class DownloadSyncService(
                 emit(SyncProgress.EMPTY.copy(totalFiles = totalFiles, totalBytes = totalBytes))
             }
             .sampleWithLast(samplePeriod)
+            .withSmoothedSpeed()
             .collect { emit(it) }
     }
 
