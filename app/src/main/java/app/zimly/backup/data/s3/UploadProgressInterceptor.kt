@@ -11,120 +11,86 @@ import aws.smithy.kotlin.runtime.http.request.toBuilder
 import aws.smithy.kotlin.runtime.io.SdkBuffer
 import aws.smithy.kotlin.runtime.io.SdkByteReadChannel
 import aws.smithy.kotlin.runtime.io.SdkSource
-import java.util.Collections
-import java.util.IdentityHashMap
-import java.util.concurrent.atomic.AtomicLong
 
 /**
  * SDK native upload progress tracking: A smithy [HttpInterceptor] that wraps the request body right
  * before it's handed to the HTTP engine and reports the bytes read to a [ProgressTracker].
  *
- * The interceptor is registered once on the shared S3 client. Individual uploads opt in by
- * calling [track] with the very same request instance that is passed to the client. This keeps the
- * client reusable, no per-upload client or configuration is needed.
+ * Register it for a single upload only, e.g. `client.withConfig { interceptors += interceptor }`.
  *
  * Caveats:
- * * Request signing (e.g. aws-chunked) can add framing bytes to the body, hence the reported
- *   bytes are clamped to the object size.
+ * * The reported bytes are clamped to [size], signing/framing must not inflate the progress.
  * * Retries re-send the body: Only bytes beyond the highest reported position are emitted.
  */
 @OptIn(InternalApi::class)
-internal class UploadProgressInterceptor : HttpInterceptor {
-
-    private class Upload(val tracker: ProgressTracker, val size: Long) {
-        private var reported = 0L
-
-        /**
-         * Reports the position of the current attempt, only advancing, never exceeding [size].
-         *
-         * The body is read in small chunks. Steps are batched, the [ProgressTracker] buffer is
-         * limited and drops values when the observer is slower than the producer.
-         */
-        @Synchronized
-        fun advanceTo(position: Long) {
-            val target = minOf(position, size)
-            if (target - reported >= MIN_STEP || (target == size && target > reported)) {
-                tracker.stepBy(target - reported)
-                reported = target
-            }
-        }
-
-        @Synchronized
-        fun complete() = advanceTo(size)
-    }
+internal class UploadProgressInterceptor(
+    private val tracker: ProgressTracker,
+    private val size: Long
+) : HttpInterceptor {
 
     private companion object {
         const val MIN_STEP = 256L * 1024
     }
 
-    private val uploads: MutableMap<Any, Upload> = Collections.synchronizedMap(IdentityHashMap())
+    private var reported = 0L
 
     /**
-     * Starts tracking the [request] (identity based). Close the returned handle once the call is done.
-     * Completes the progress when [Handle.complete] is called.
+     * Reports the [position] of the current attempt, only advancing, never exceeding [size].
+     *
+     * The body is read in small chunks. Steps are batched, the [ProgressTracker] buffer is
+     * limited and drops values when the observer is slower than the producer.
      */
-    fun track(request: Any, tracker: ProgressTracker, size: Long): Handle {
-        val upload = Upload(tracker, size)
-        uploads[request] = upload
-        return Handle(request, upload)
-    }
-
-    inner class Handle internal constructor(private val request: Any, private val upload: Any) : AutoCloseable {
-        fun complete() = (upload as Upload).complete()
-        override fun close() {
-            uploads.remove(request)
+    @Synchronized
+    private fun advanceTo(position: Long) {
+        val target = minOf(position, size)
+        if (target - reported >= MIN_STEP || (target == size && target > reported)) {
+            tracker.stepBy(target - reported)
+            reported = target
         }
     }
 
     /**
-     * Tracked uploads are sent with an unsigned payload: Otherwise the SDK hashes the payload for
-     * signing (e.g. over plain http) and has to rewind the stream afterwards, which is not possible
-     * for one-shot input streams. This also avoids aws-chunked framing in the counted bytes.
+     * Aligns the progress with the object size, call after the upload succeeded.
+     */
+    fun complete() = advanceTo(size)
+
+    /**
+     * Unsigned payload: Otherwise the SDK hashes the payload for signing (e.g. over plain http) and
+     * has to rewind the stream afterwards, which is not possible for one-shot input streams. This
+     * also avoids aws-chunked framing in the counted bytes.
      */
     override suspend fun modifyBeforeSigning(
         context: ProtocolRequestInterceptorContext<Any, HttpRequest>
     ): HttpRequest {
-        if (uploads.containsKey(context.request)) {
-            context.executionContext[AwsSigningAttributes.HashSpecification] = HashSpecification.UnsignedPayload
-        }
+        context.executionContext[AwsSigningAttributes.HashSpecification] = HashSpecification.UnsignedPayload
         return context.protocolRequest
     }
 
     override suspend fun modifyBeforeTransmit(
         context: ProtocolRequestInterceptorContext<Any, HttpRequest>
     ): HttpRequest {
-        val upload = uploads[context.request] ?: return context.protocolRequest
-        val request = context.protocolRequest.toBuilder()
-        // Every attempt starts from scratch
-        val attempt = AtomicLong(0)
-        val count: (Long) -> Unit = { read -> upload.advanceTo(attempt.addAndGet(read)) }
-        request.body = request.body.counted(count)
-        return request.build()
-    }
-}
+        val builder = context.protocolRequest.toBuilder()
+        var attempt = 0L // Every attempt starts from scratch
+        val count: (Long) -> Unit = { read -> advanceTo(read.let { attempt += it; attempt }) }
+        builder.body = when (val body = builder.body) {
+            is HttpBody.SourceContent -> object : HttpBody.SourceContent() {
+                override val contentLength = body.contentLength
+                override val isOneShot = body.isOneShot
+                override val isDuplex = body.isDuplex
+                override fun readFrom(): SdkSource = CountingSource(body.readFrom(), count)
+            }
 
-private fun HttpBody.counted(count: (Long) -> Unit): HttpBody {
-    val delegate = this
-    return when (delegate) {
-        is HttpBody.Empty -> delegate
-        is HttpBody.Bytes -> object : HttpBody.Bytes() {
-            override val contentLength = delegate.contentLength
-            override fun bytes(): ByteArray = delegate.bytes().also { count(it.size.toLong()) }
-        }
+            is HttpBody.ChannelContent -> object : HttpBody.ChannelContent() {
+                override val contentLength = body.contentLength
+                override val isOneShot = body.isOneShot
+                override val isDuplex = body.isDuplex
+                override fun readFrom(): SdkByteReadChannel = CountingChannel(body.readFrom(), count)
+            }
 
-        is HttpBody.SourceContent -> object : HttpBody.SourceContent() {
-            override val contentLength = delegate.contentLength
-            override val isOneShot = delegate.isOneShot
-            override val isDuplex = delegate.isDuplex
-            override fun readFrom(): SdkSource = CountingSource(delegate.readFrom(), count)
+            // Empty and in-memory bodies are small, covered by complete()
+            else -> body
         }
-
-        is HttpBody.ChannelContent -> object : HttpBody.ChannelContent() {
-            override val contentLength = delegate.contentLength
-            override val isOneShot = delegate.isOneShot
-            override val isDuplex = delegate.isDuplex
-            override fun readFrom(): SdkByteReadChannel = CountingChannel(delegate.readFrom(), count)
-        }
+        return builder.build()
     }
 }
 
@@ -132,20 +98,14 @@ private class CountingSource(
     private val delegate: SdkSource,
     private val count: (Long) -> Unit
 ) : SdkSource by delegate {
-    override fun read(sink: SdkBuffer, limit: Long): Long {
-        val read = delegate.read(sink, limit)
-        if (read > 0) count(read)
-        return read
-    }
+    override fun read(sink: SdkBuffer, limit: Long): Long =
+        delegate.read(sink, limit).also { if (it > 0) count(it) }
 }
 
 private class CountingChannel(
     private val delegate: SdkByteReadChannel,
     private val count: (Long) -> Unit
 ) : SdkByteReadChannel by delegate {
-    override suspend fun read(sink: SdkBuffer, limit: Long): Long {
-        val read = delegate.read(sink, limit)
-        if (read > 0) count(read)
-        return read
-    }
+    override suspend fun read(sink: SdkBuffer, limit: Long): Long =
+        delegate.read(sink, limit).also { if (it > 0) count(it) }
 }

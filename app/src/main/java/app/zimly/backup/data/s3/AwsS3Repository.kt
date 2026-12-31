@@ -2,6 +2,7 @@ package app.zimly.backup.data.s3
 
 import android.util.Log
 import aws.sdk.kotlin.services.s3.S3Client
+import aws.sdk.kotlin.services.s3.withConfig
 import aws.sdk.kotlin.services.s3.model.BucketAlreadyOwnedByYou
 import aws.sdk.kotlin.services.s3.model.CreateBucketRequest
 import aws.sdk.kotlin.services.s3.model.Delete
@@ -58,8 +59,6 @@ class AwsS3Repository(
         private const val BUFFER_SIZE = 64 * 1024
     }
 
-    private val uploadProgress = UploadProgressInterceptor()
-
     private val clientDelegate = lazy { buildClient() }
     private val client: S3Client by clientDelegate
 
@@ -73,7 +72,6 @@ class AwsS3Repository(
                         Credentials(key, secret)
                 }
                 forcePathStyle = !virtualHostedStyle
-                interceptors += uploadProgress
                 requestChecksumCalculation = RequestHttpChecksumConfig.WHEN_REQUIRED
                 responseChecksumValidation = ResponseHttpChecksumConfig.WHEN_REQUIRED
                 httpClient {
@@ -242,11 +240,11 @@ class AwsS3Repository(
                 this.contentLength = size
                 this.body = stream.asByteStream(size)
             }
-            uploadProgress.track(request, progressTracker, size).use { handle ->
-                mapErrors { client.putObject(request) }
-                // Aligns the progress with the object size, regardless of encoding overhead
-                handle.complete()
-            }
+            val progress = UploadProgressInterceptor(progressTracker, size)
+            // Per upload copy, shares the engine and resources of the original client
+            mapErrors { client.withConfig { interceptors += progress }.putObject(request) }
+            // Aligns the progress with the object size, regardless of encoding overhead
+            progress.complete()
         }
     }
 }
